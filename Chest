@@ -1,0 +1,137 @@
+-- Chi Tài Farm Rương FIX 2026 - Bay Tween mượt, dừng Fist/Chalice, GUI đẹp
+-- Fix callback error, tìm chest chính xác, Beli real-time, Sea detect nhanh
+
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+local Window = Rayfield:CreateWindow({
+   Name = "🗝️ Chi Tài Farm Rương",
+   LoadingTitle = "Chi Tài Hub Fix",
+   LoadingSubtitle = "Auto Chest Farm V28+",
+   ConfigurationSaving = { Enabled = true, FolderName = "ChiTaiHub", FileName = "ChestFarm" }
+})
+
+local Tab = Window:CreateTab("📦 Farm Rương", 4483362458)
+
+local StatusLabel = Tab:CreateLabel("Trạng thái: Đợi bật...")
+local ChestLabel = Tab:CreateLabel("Đã nhặt: 0 rương")
+local BeliLabel = Tab:CreateLabel("Beli: Đang tải...")
+local SeaLabel = Tab:CreateLabel("Sea: Đang tải...")
+
+local Toggle = Tab:CreateToggle({
+   Name = "🚀 Bật Auto Farm Rương (Bay Mượt)",
+   CurrentValue = false,
+   Callback = function(Value)
+      _G.AutoFarmChest = Value
+      StatusLabel:Set(Value and "Trạng thái: Đang farm..." or "Trạng thái: Đã tắt")
+      if Value then task.spawn(FarmLoop) end
+   end
+})
+
+Tab:CreateToggle({
+   Name = "💎 Chỉ farm Chest3 (Diamond Rich)",
+   CurrentValue = false,
+   Callback = function(Value) _G.DiamondOnly = Value end
+})
+
+-- Biến
+_G.AutoFarmChest = false
+_G.DiamondOnly = false
+_G.CollectedChests = 0
+_G.StartBeli = 0
+
+local TweenService = game:GetService("TweenService")
+local Players = game.Players
+local Player = Players.LocalPlayer
+local Workspace = game.Workspace
+
+-- Chờ character & root
+Player.CharacterAdded:Wait()
+local Character = Player.Character or Player.CharacterAdded:Wait()
+local Root = Character:WaitForChild("HumanoidRootPart")
+
+-- Fix Beli (thử Money trước, fallback Beli)
+task.spawn(function()
+   repeat task.wait() until Player:FindFirstChild("leaderstats")
+   local leader = Player.leaderstats
+   local BeliStat = leader:FindFirstChild("Money") or leader:FindFirstChild("Beli")
+   if BeliStat then
+      _G.StartBeli = BeliStat.Value
+      game:GetService("RunService").Heartbeat:Connect(function()
+         BeliLabel:Set("Beli: " .. BeliStat.Value:format("%d") .. " 💰 (+$" .. (BeliStat.Value - _G.StartBeli):format("%d") .. ")")
+      end)
+   else
+      BeliLabel:Set("Beli: Không detect (update game?)")
+   end
+end)
+
+-- Detect Sea nhanh
+local SeaName = "Unknown"
+if game.PlaceId == 2753915549 then SeaName = "Sea 1"
+elseif game.PlaceId == 4442272183 then SeaName = "Sea 2"
+elseif game.PlaceId == 7449423635 then SeaName = "Sea 3"
+end
+SeaLabel:Set("Sea: " .. SeaName)
+
+-- Special items
+local function HasSpecial()
+   return Player.Backpack:FindFirstChild("Fist of Darkness") or Player.Backpack:FindFirstChild("God's Chalice") or
+          (Character:FindFirstChild("Fist of Darkness") or Character:FindFirstChild("God's Chalice"))
+end
+
+-- Tìm chest FIX (scan Model + Handle)
+local function GetNearestChest()
+   local Closest = nil
+   local MinDist = math.huge
+   for _, obj in pairs(Workspace:GetDescendants()) do
+      if obj:IsA("Model") and (obj.Name:find("Chest") or obj.Name == "Chest1" or obj.Name == "Chest2" or obj.Name == "Chest3") then
+         local Handle = obj:FindFirstChild("Handle") or obj.PrimaryPart
+         if Handle and Handle.Transparency < 1 then
+            if _G.DiamondOnly and obj.Name ~= "Chest3" then continue end
+            local Dist = (Root.Position - Handle.Position).Magnitude
+            if Dist < MinDist then
+               MinDist = Dist
+               Closest = Handle
+            end
+         end
+      end
+   end
+   return Closest
+end
+
+-- Tween bay
+local function TweenTo(Pos)
+   local Dist = (Root.Position - Pos).Magnitude
+   local Time = Dist / 350
+   local Tween = TweenService:Create(Root, TweenInfo.new(Time, Enum.EasingStyle.Linear), {CFrame = CFrame.new(Pos + Vector3.new(0,8,0))})
+   Tween:Play()
+   Tween.Completed:Wait()
+end
+
+-- Loop farm
+function FarmLoop()
+   while _G.AutoFarmChest do
+      if HasSpecial() then
+         _G.AutoFarmChest = false
+         Toggle:Set(false)
+         StatusLabel:Set("Trạng thái: DỪNG - Có Fist/God's Chalice! 🎉")
+         Rayfield:Notify({Title="🎁 Item Hiếm!", Content="Dừng farm vì nhặt được Fist of Darkness hoặc God's Chalice!", Duration=10})
+         break
+      end
+      
+      local ChestPart = GetNearestChest()
+      if ChestPart then
+         StatusLabel:Set("Trạng thái: Bay đến rương...")
+         TweenTo(ChestPart.Position)
+         firetouchinterest(Root, ChestPart, 0)
+         task.wait(0.2)
+         firetouchinterest(Root, ChestPart, 1)
+         _G.CollectedChests += 1
+         ChestLabel:Set("Đã nhặt: " .. _G.CollectedChests .. " rương")
+      else
+         StatusLabel:Set("Trạng thái: Không thấy rương, chờ spawn...")
+      end
+      task.wait(0.5)
+   end
+end
+
+Rayfield:Notify({Title="Chi Tài Hub FIX Loaded!", Content="Bật toggle farm rương bay mượt, fix lỗi callback + detect chest mới 2026 😈", Duration=8})
